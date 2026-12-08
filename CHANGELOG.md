@@ -10,6 +10,8 @@ the notes of the version's GitHub Release.
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-08
+
 ### Added
 
 - First version of the SkyBell integration, created from the Gladys JavaScript template.
@@ -28,4 +30,5 @@ the notes of the version's GitHub Release.
 
 - The example code of the template (demo devices, Open-Meteo weather driver, demo scene trigger, action and widget).
 
-[Unreleased]: https://github.com/prohand/gladys-skybell/commits/main
+[Unreleased]: https://github.com/prohand/gladys-skybell/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/prohand/gladys-skybell/releases/tag/v1.1.0
