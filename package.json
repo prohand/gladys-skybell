@@ -2,7 +2,7 @@
   "name": "gladys-skybell",
   "version": "1.0.0",
   "private": true,
-  "description": "Official starter template to build an external integration for Gladys Assistant with the JavaScript SDK.",
+  "description": "SkyBell video doorbells for Gladys Assistant: rings, motion, snapshots, ring light and chime.",
   "type": "module",
   "main": "index.js",
   "scripts": {

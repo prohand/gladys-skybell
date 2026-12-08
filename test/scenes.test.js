@@ -1,93 +1,76 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFile } from 'node:fs/promises';
 import { createFakeGladys } from '@gladysassistant/integration-sdk/testing';
-import { DEVICE_BLUEPRINTS } from '../src/devices/index.js';
-import { MOTION_DETECTED_TRIGGER, motionSensor } from '../src/devices/motionSensor.js';
-import { SCENE_ACTIONS } from '../src/scenes.js';
-import { normalizeConfig } from '../src/config.js';
+import { registerHandlers } from '../src/integration.js';
+import { FEATURES } from '../src/devices/doorbell.js';
+import { DOORBELL_ID, EMAIL, PASSWORD, createFakeSkyBell } from './fake-skybell.js';
 
-const manifest = JSON.parse(
-  await readFile(new URL('../gladys-assistant-integration.json', import.meta.url), 'utf8'),
-);
-const config = normalizeConfig();
+async function setup(config = { email: EMAIL, password: PASSWORD }) {
+  const gladys = createFakeGladys({ config });
+  const skybell = createFakeSkyBell();
+  const integration = registerHandlers(gladys, { fetch: skybell.fetch, identityPath: null });
+  await gladys.connect();
+  return { gladys, skybell, integration, ids: gladys.externalIds('doorbell', DOORBELL_ID) };
+}
 
-const declarationOf = (list, key) => manifest[list].find((entry) => entry.key === key);
-const keysOf = (list) => (list ?? []).map((entry) => entry.key);
-const deviceIdOf = (gladys, key) =>
-  DEVICE_BLUEPRINTS.find((bp) => bp.key === key).deviceExternalId(gladys);
-
-// Let the async interval callback run to completion.
-const flush = () => new Promise((resolve) => setImmediate(resolve));
-
-test('the motion sensor fires one motion_detected event per detection, none on the clear', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'one detection, one event');
-    assert.equal(gladys.fake.sceneEvents[0].key, MOTION_DETECTED_TRIGGER);
-    assert.equal(gladys.fake.states.at(-1).state, 1, 'the state is still published');
-
-    t.mock.timers.tick(10_000);
-    await flush();
-    assert.equal(gladys.fake.states.at(-1).state, 0, 'the detection is cleared');
-    assert.equal(gladys.fake.sceneEvents.length, 1, 'the clear fires no event');
-  } finally {
-    stopPush();
-  }
+test('refresh_doorbells counts the doorbells and the online ones', async (t) => {
+  const { gladys, skybell, integration } = await setup();
+  t.after(integration.stop);
+  skybell.cloud.devices.push({
+    id: 'second',
+    name: 'Garage',
+    status: 'down',
+    acl: 'device:read',
+  });
+  skybell.cloud.avatars.second = null;
+  skybell.cloud.activities.second = [];
+  const ack = await gladys.fake.sceneAction('refresh_doorbells', {});
+  assert.deepEqual(ack, {
+    success: true,
+    data: { outputs: { doorbell_count: 2, online_count: 1 } },
+  });
+  assert.equal(gladys.fake.discoveredDevices.length, 2, 'the new doorbell is discovered');
 });
 
-test('motion_detected data only carries keys the trigger declares', async (t) => {
-  t.mock.timers.enable({ apis: ['setInterval', 'setTimeout'] });
-  const gladys = createFakeGladys();
-  const stopPush = motionSensor.startPush(gladys, config);
-  try {
-    t.mock.timers.tick(60_000);
-    await flush();
-  } finally {
-    stopPush();
-  }
-  const [{ data }] = gladys.fake.sceneEvents;
-  const trigger = declarationOf('scene_triggers', MOTION_DETECTED_TRIGGER);
-  // The core keeps the `fields` keys (filters) and the `variables` keys
-  // (exposed to the scene): any other key would be silently dropped.
-  const declared = [...keysOf(trigger.fields), ...keysOf(trigger.variables)];
-  for (const [key, value] of Object.entries(data)) {
-    assert.ok(declared.includes(key), `data.${key} is not declared, the core would drop it`);
-    assert.ok(value === null || typeof value !== 'object', `data.${key} must be a primitive`);
-  }
-  // A `"source": "devices"` filter stores a device external_id.
-  assert.equal(data.device, deviceIdOf(gladys, 'motion-sensor'));
-  const targets = trigger.fields.find((field) => field.key === 'target').options;
-  assert.ok(
-    targets.some((option) => option.value === data.target),
-    `data.target "${data.target}" must be one of the filter options`,
+test('update_camera_image publishes the newest snapshot', async (t) => {
+  const { gladys, skybell, integration, ids } = await setup();
+  t.after(integration.stop);
+  skybell.cloud.addActivity(
+    'device:sensor:motion',
+    'act-motion-1',
+    '2026-12-08T09:30:00.000Z',
+    'https://media.example/motion-1.jpg',
   );
+  const before = gladys.fake.cameraImages.length;
+  const ack = await gladys.fake.sceneAction('update_camera_image', { device: ids.device });
+  assert.deepEqual(ack.data.outputs, {
+    updated: true,
+    source: 'motion',
+    created_at: '2026-12-08T09:30:00.000Z',
+  });
+  assert.equal(gladys.fake.cameraImages.length, before + 1);
+  assert.equal(gladys.fake.sceneEvents.length, 0, 'an action never fires a trigger');
 });
 
-test('identify_device signals the chosen device and returns the declared outputs', async () => {
-  const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'light') },
-    config,
+test('set_chime_level changes the outdoor chime', async (t) => {
+  const { gladys, skybell, integration, ids } = await setup();
+  t.after(integration.stop);
+  const ack = await gladys.fake.sceneAction('set_chime_level', {
+    device: ids.device,
+    level: 'low',
   });
-  assert.deepEqual(outputs, { signalled: true });
-  const declared = keysOf(declarationOf('scene_actions', 'identify_device').outputs);
-  for (const key of Object.keys(outputs)) {
-    assert.ok(declared.includes(key), `output "${key}" is not declared, the core would drop it`);
-  }
+  assert.deepEqual(ack, { success: true, data: { outputs: { level: 'low' } } });
+  assert.deepEqual(skybell.cloud.patches.at(-1), { id: DOORBELL_ID, patch: { chime_level: 1 } });
+  assert.equal(gladys.fake.lastState(ids.feature(FEATURES.CHIME_LEVEL)), 'low');
 });
 
-test('identify_device reports a device that cannot signal itself through its output', async () => {
-  // Not a failure: a scene action is never a condition, the scene author
-  // gates the following actions on the output instead.
-  const gladys = createFakeGladys();
-  const outputs = await SCENE_ACTIONS.identify_device(gladys, {
-    fields: { device: deviceIdOf(gladys, 'weather-station') },
-    config,
+test('the scene actions fail cleanly without an account', async (t) => {
+  const { gladys, integration, ids } = await setup({});
+  t.after(integration.stop);
+  const ack = await gladys.fake.sceneAction('set_chime_level', {
+    device: ids.device,
+    level: 'low',
   });
-  assert.deepEqual(outputs, { signalled: false });
+  assert.equal(ack.success, false);
+  assert.match(ack.error, /not connected/);
 });

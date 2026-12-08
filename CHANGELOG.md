@@ -13,5 +13,19 @@ the notes of the version's GitHub Release.
 ### Added
 
 - First version of the SkyBell integration, created from the Gladys JavaScript template.
+- SkyBell cloud connection with the email and password of the SkyBell account, refreshed every 30 s by default (15 s to 300 s), with a "Test the connection" button.
+- One device per doorbell: ring, motion, last snapshot (camera), ring light (on/off, brightness, color), outdoor chime level, do not disturb, outdoor chime muted and motion detection; cloud / unreachable badge.
+- Scene triggers: doorbell pressed, motion at the door, doorbell online or offline.
+- Scene actions: refresh the doorbells, update the doorbell snapshot, set the outdoor chime.
+- "SkyBell doorbell" dashboard widget: last snapshot, connection, last ring and motion, Wi-Fi, chime and do not disturb, with refresh, snapshot and do-not-disturb buttons.
+- Manifest, widget and messages in English, French, German and Spanish; user documentation in the four languages; cover image drawn for SkyBell.
+
+### Changed
+
+- `@gladysassistant/integration-sdk` checked at its latest version (0.16.1).
+
+### Removed
+
+- The example code of the template (demo devices, Open-Meteo weather driver, demo scene trigger, action and widget).
 
 [Unreleased]: https://github.com/prohand/gladys-skybell/commits/main

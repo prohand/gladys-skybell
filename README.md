@@ -1,8 +1,8 @@
 # SkyBell
 
-Sonnettes SkyBell
+SkyBell video doorbells in Gladys Assistant: rings, motion, last snapshot, ring light, outdoor chime and do not disturb, through the SkyBell cloud.
 
-_Intégration SkyBell pour Gladys Assistant._
+_Sonnettes vidéo SkyBell dans Gladys Assistant : appuis, mouvements, dernière image, anneau lumineux, carillon et ne pas déranger._
 
 An external integration for [Gladys Assistant](https://gladysassistant.com), built with the official SDK [`@gladysassistant/integration-sdk`](https://github.com/GladysAssistant/integration-sdk-js) (`^0.16.1`), from the [official JavaScript template](https://github.com/GladysAssistant/integration-template-js).
 

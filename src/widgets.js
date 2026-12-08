@@ -1,166 +1,323 @@
 // -----------------------------------------------------------------------------
-// Dashboard widgets (SDK v0.14+, Gladys 5.1+).
+// Dashboard widgets (manifest `widgets`).
 //
-// A widget puts the integration's own data on the Gladys dashboard without a
-// dedicated core widget. The manifest `widgets` field declares its identity
-// (key, label, icon, optional per-instance `settings`); at runtime the
-// integration returns a DECLARATIVE content — `text`, `value`, `gauge`,
-// `status`, `chart`, `card-list`, `image`, `button` — that the core renders
-// with its own theme, dark mode and translations. No HTML, no CSS.
+// `doorbell`: the essentials of one doorbell — last snapshot, online or not,
+// last ring and last motion, Wi-Fi, outdoor chime, do not disturb — with
+// shortcut buttons (refresh, new snapshot, do not disturb on/off).
 //
-// Each entry of WIDGETS is keyed by the widget `key` and exposes:
-//   - get(gladys, { settings, language, units, config }): the content,
-//     registered by index.js with `gladys.onWidgetGet(key, ...)`;
-//   - action(gladys, { actionKey, params, settings, config }) (optional): a
-//     tapped `button` carrying an `action`, registered with
-//     `gladys.onWidgetAction`.
-//
-// Check your contents in the tests with `validateWidgetContent` (exported by
-// the SDK, see test/widgets.test.js), or run with DEBUG=gladys-integration-sdk
-// to have the SDK log every violation of the vocabulary and the budget.
+// The content is declarative (rendered by the core, theme and translations
+// included). The handlers receive the integration context (see
+// src/integration.js) on top of what the SDK passes.
 // -----------------------------------------------------------------------------
 
+import { createLogger, WIDGET_COLORS } from '@gladysassistant/integration-sdk';
+import { requireSkybellId } from './devices/index.js';
 import {
-  createLogger,
-  DEVICE_FEATURE_CATEGORIES,
-  DEVICE_TRANSPORTS,
-  WIDGET_COLORS,
-} from '@gladysassistant/integration-sdk';
-import { identifyDevice } from './devices/index.js';
-import { weatherStation } from './devices/weatherStation.js';
-import { plug } from './devices/plug.js';
-import { light } from './devices/light.js';
+  EVENTS,
+  canConfigure,
+  chimeLevel,
+  doNotDisturbSettings,
+  doorbellIds,
+  isDoNotDisturb,
+} from './devices/doorbell.js';
+import { MAX_WIDGET_IMAGE_BYTES, latestActivity } from './skybell/hub.js';
 
 const logger = createLogger({ name: 'widgets' });
 
 // Widget key, as declared in the manifest `widgets` field.
-export const DEMO_STATUS_WIDGET = 'demo_status';
+export const DOORBELL_WIDGET = 'doorbell';
 
-// Keys of the `button` actions the demo_status content declares.
-const DEMO_STATUS_ACTIONS = { IDENTIFY_LIGHT: 'identify_light' };
+// Keys of the `button` actions of the content.
+export const WIDGET_ACTIONS = {
+  REFRESH: 'refresh',
+  SNAPSHOT: 'snapshot',
+  DO_NOT_DISTURB: 'do_not_disturb',
+};
 
-// How the plug transport reads in the status list.
-const TRANSPORT_STATUS = {
-  [DEVICE_TRANSPORTS.LOCAL]: { value: { en: 'Local', fr: 'Locale' }, color: WIDGET_COLORS.SUCCESS },
-  [DEVICE_TRANSPORTS.CLOUD]: { value: { en: 'Cloud', fr: 'Cloud' }, color: WIDGET_COLORS.INFO },
-  [DEVICE_TRANSPORTS.UNREACHABLE]: {
-    value: { en: 'Unreachable', fr: 'Injoignable' },
-    color: WIDGET_COLORS.DANGER,
+const T = {
+  noAccount: {
+    en: 'Enter your SkyBell account in the integration configuration.',
+    fr: "Renseignez votre compte SkyBell dans la configuration de l'intégration.",
+    de: 'Geben Sie Ihr SkyBell-Konto in der Konfiguration der Integration ein.',
+    es: 'Introduzca su cuenta SkyBell en la configuración de la integración.',
+  },
+  noDoorbell: {
+    en: 'No doorbell found on this SkyBell account.',
+    fr: 'Aucune sonnette trouvée sur ce compte SkyBell.',
+    de: 'Keine Türklingel in diesem SkyBell-Konto gefunden.',
+    es: 'No se encontró ningún timbre en esta cuenta SkyBell.',
+  },
+  snapshotAlt: {
+    en: 'Last doorbell snapshot',
+    fr: 'Dernière image de la sonnette',
+    de: 'Letztes Bild der Türklingel',
+    es: 'Última imagen del timbre',
+  },
+  connection: { en: 'Connection', fr: 'Connexion', de: 'Verbindung', es: 'Conexión' },
+  online: { en: 'Online', fr: 'En ligne', de: 'Online', es: 'En línea' },
+  offline: { en: 'Offline', fr: 'Hors ligne', de: 'Offline', es: 'Sin conexión' },
+  lastRing: { en: 'Last ring', fr: 'Dernier appui', de: 'Letztes Klingeln', es: 'Último timbre' },
+  lastMotion: {
+    en: 'Last motion',
+    fr: 'Dernier mouvement',
+    de: 'Letzte Bewegung',
+    es: 'Último movimiento',
+  },
+  never: { en: 'Never', fr: 'Jamais', de: 'Nie', es: 'Nunca' },
+  wifi: { en: 'Wi-Fi', fr: 'Wi-Fi', de: 'WLAN', es: 'Wi-Fi' },
+  chime: {
+    en: 'Outdoor chime',
+    fr: 'Carillon extérieur',
+    de: 'Außengong',
+    es: 'Timbre exterior',
+  },
+  chimeLevels: {
+    off: { en: 'Off', fr: 'Coupé', de: 'Aus', es: 'Apagado' },
+    low: { en: 'Low', fr: 'Faible', de: 'Leise', es: 'Bajo' },
+    medium: { en: 'Medium', fr: 'Moyen', de: 'Mittel', es: 'Medio' },
+    high: { en: 'High', fr: 'Fort', de: 'Laut', es: 'Alto' },
+  },
+  doNotDisturb: {
+    en: 'Do not disturb',
+    fr: 'Ne pas déranger',
+    de: 'Nicht stören',
+    es: 'No molestar',
+  },
+  on: { en: 'On', fr: 'Activé', de: 'An', es: 'Activado' },
+  off: { en: 'Off', fr: 'Désactivé', de: 'Aus', es: 'Desactivado' },
+  refresh: { en: 'Refresh', fr: 'Actualiser', de: 'Aktualisieren', es: 'Actualizar' },
+  snapshot: { en: 'New snapshot', fr: 'Nouvelle image', de: 'Neues Bild', es: 'Nueva imagen' },
+  dndOn: { en: 'Do not disturb', fr: 'Ne pas déranger', de: 'Nicht stören', es: 'No molestar' },
+  dndOff: {
+    en: 'Ring indoors',
+    fr: 'Sonner à l’intérieur',
+    de: 'Innen klingeln',
+    es: 'Sonar dentro',
+  },
+  refreshed: {
+    en: 'Doorbells refreshed',
+    fr: 'Sonnettes actualisées',
+    de: 'Türklingeln aktualisiert',
+    es: 'Timbres actualizados',
+  },
+  snapshotUpdated: {
+    en: 'Snapshot updated',
+    fr: 'Image mise à jour',
+    de: 'Bild aktualisiert',
+    es: 'Imagen actualizada',
+  },
+  noSnapshot: {
+    en: 'No snapshot available',
+    fr: 'Aucune image disponible',
+    de: 'Kein Bild verfügbar',
+    es: 'Ninguna imagen disponible',
+  },
+  dndEnabled: {
+    en: 'Do not disturb enabled',
+    fr: 'Ne pas déranger activé',
+    de: 'Nicht stören aktiviert',
+    es: 'No molestar activado',
+  },
+  dndDisabled: {
+    en: 'Do not disturb disabled',
+    fr: 'Ne pas déranger désactivé',
+    de: 'Nicht stören deaktiviert',
+    es: 'No molestar desactivado',
   },
 };
 
-// A live tile references a feature by its external_id: read it from the
-// discovery payload itself, so the widget and the device never disagree.
-function featureExternalId(gladys, config, blueprint, category) {
-  const device = blueprint.buildDevice(gladys, config);
-  return device.features.find((feature) => feature.category === category).external_id;
+const LANGUAGES = ['en', 'fr', 'de', 'es'];
+
+/**
+ * "5 minutes ago", in the language of the viewer. Relative, so the time zone
+ * of the container never shows.
+ */
+export function relativeTime(isoDate, language, now = Date.now()) {
+  const time = Date.parse(isoDate);
+  if (!Number.isFinite(time)) {
+    return T.never;
+  }
+  const lang = LANGUAGES.includes(language) ? language : 'en';
+  const format = new Intl.RelativeTimeFormat(lang, { numeric: 'auto', style: 'short' });
+  const seconds = Math.round((time - now) / 1000);
+  const steps = [
+    [60, 'second'],
+    [60, 'minute'],
+    [24, 'hour'],
+    [Infinity, 'day'],
+  ];
+  let value = seconds;
+  for (const [size, unit] of steps) {
+    if (Math.abs(value) < size) {
+      return format.format(value, unit);
+    }
+    value = Math.round(value / size);
+  }
+  return format.format(value, 'day');
 }
 
-function plugConnectionStatus(gladys, config) {
-  const { transport, degraded } = plug.transport(gladys, config);
-  const { value, color } = TRANSPORT_STATUS[transport];
-  if (degraded) {
-    return {
-      value: { en: `${value.en} (degraded mode)`, fr: `${value.fr} (mode dégradé)` },
-      color: WIDGET_COLORS.WARNING,
-    };
+function textContent(text) {
+  return { ttl_seconds: 60, components: [{ type: 'text', variant: 'body', text }] };
+}
+
+/** The doorbell the widget instance shows: the chosen one, else the first one. */
+function pickDoorbell(context, settings) {
+  const { hub } = context;
+  if (settings?.device) {
+    const chosen = hub.findByExternalId(settings.device);
+    if (chosen) {
+      return chosen;
+    }
   }
-  return { value, color };
+  return hub.doorbells[0];
 }
 
 export const WIDGETS = {
-  [DEMO_STATUS_WIDGET]: {
-    // `settings` holds the per-instance values of the declared `settings`
-    // (none here); `language` and `units` are those of the user viewing the
-    // dashboard, for the values you format yourself. Multi-language objects
-    // (`{ en, fr }`) are picked by the core, like everywhere else.
-    async get(gladys, { config }) {
-      logger.debug(`onWidgetGet <- ${DEMO_STATUS_WIDGET}`);
-      return {
-        // Reload policy: the computed parts below only change with the
-        // config, and index.js nudges the widget on every (re)connection and
-        // config update (see refreshWidgets) — the TTL is just a safety net.
-        ttl_seconds: 300,
-        components: [
-          // Device-bound tiles: LIVE, they follow the published states over
-          // the core's real-time path. No TTL, no nudge involved.
+  [DOORBELL_WIDGET]: {
+    async get(context, { settings, language }) {
+      logger.debug(`onWidgetGet <- ${DOORBELL_WIDGET}`);
+      if (!context.hub) {
+        return textContent(T.noAccount);
+      }
+      const doorbell = pickDoorbell(context, settings);
+      if (!doorbell) {
+        return textContent(T.noDoorbell);
+      }
+      const { gladys, hub } = context;
+      const externalId = doorbellIds(gladys, doorbell.id).device;
+      const online = doorbell.status === 'up';
+      const image = hub.images.get(doorbell.id);
+      const ring = latestActivity(doorbell.activities, EVENTS.BUTTON);
+      const motion = latestActivity(doorbell.activities, EVENTS.MOTION);
+
+      const items = [
+        {
+          label: T.connection,
+          icon: online ? 'wifi' : 'wifi-off',
+          value: online ? T.online : T.offline,
+          color: online ? WIDGET_COLORS.SUCCESS : WIDGET_COLORS.DANGER,
+        },
+        {
+          label: T.lastRing,
+          icon: 'bell',
+          value: ring ? relativeTime(ring.createdAt, language) : T.never,
+          color: WIDGET_COLORS.PRIMARY,
+        },
+        {
+          label: T.lastMotion,
+          icon: 'activity',
+          value: motion ? relativeTime(motion.createdAt, language) : T.never,
+          color: WIDGET_COLORS.INFO,
+        },
+      ];
+      const wifiLink = doorbell.info?.status?.wifiLink;
+      if (wifiLink) {
+        items.push({
+          label: T.wifi,
+          icon: 'radio',
+          value: String(wifiLink).slice(0, 40),
+          color: WIDGET_COLORS.NEUTRAL,
+        });
+      }
+      const configurable = canConfigure(doorbell) && doorbell.settings;
+      const dnd = configurable && isDoNotDisturb(doorbell.settings);
+      if (configurable) {
+        items.push(
           {
-            type: 'value',
-            label: { en: 'Temperature', fr: 'Température' },
-            icon: 'thermometer',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              weatherStation,
-              DEVICE_FEATURE_CATEGORIES.TEMPERATURE_SENSOR,
-            ),
+            label: T.chime,
+            icon: 'volume-2',
+            value: T.chimeLevels[chimeLevel(doorbell.settings)],
+            color: WIDGET_COLORS.NEUTRAL,
           },
           {
-            type: 'value',
-            label: { en: 'Office plug', fr: 'Prise du bureau' },
-            icon: 'zap',
-            device_feature: featureExternalId(
-              gladys,
-              config,
-              plug,
-              DEVICE_FEATURE_CATEGORIES.ENERGY_SENSOR,
-            ),
+            label: T.doNotDisturb,
+            icon: dnd ? 'bell-off' : 'bell',
+            value: dnd ? T.on : T.off,
+            color: dnd ? WIDGET_COLORS.WARNING : WIDGET_COLORS.NEUTRAL,
           },
-          // Computed rows: what the integration knows that no device feature
-          // carries. Served from the core cache until the TTL or a nudge.
-          {
-            type: 'status',
-            items: [
-              {
-                label: { en: 'Plug connection', fr: 'Connexion de la prise' },
-                icon: 'wifi',
-                ...plugConnectionStatus(gladys, config),
-              },
-              {
-                label: { en: 'Observed location', fr: 'Position observée' },
-                icon: 'map-pin',
-                value: `${config.latitude.toFixed(2)}, ${config.longitude.toFixed(2)}`,
-                color: WIDGET_COLORS.NEUTRAL,
-              },
-            ],
+        );
+      }
+
+      const components = [
+        { type: 'text', variant: 'heading', text: String(doorbell.name ?? 'SkyBell').slice(0, 40) },
+      ];
+      if (image && image.buffer.length <= MAX_WIDGET_IMAGE_BYTES) {
+        components.push({ type: 'image', key: image.key, alt: T.snapshotAlt, fit: 'contain' });
+      }
+      components.push(
+        { type: 'status', items },
+        {
+          type: 'button',
+          label: T.refresh,
+          icon: 'refresh-cw',
+          style: 'secondary',
+          action: { key: WIDGET_ACTIONS.REFRESH },
+        },
+        {
+          type: 'button',
+          label: T.snapshot,
+          icon: 'camera',
+          style: 'secondary',
+          action: { key: WIDGET_ACTIONS.SNAPSHOT, params: { device: externalId } },
+        },
+      );
+      if (configurable) {
+        components.push({
+          type: 'button',
+          label: dnd ? T.dndOff : T.dndOn,
+          icon: dnd ? 'bell' : 'bell-off',
+          style: 'primary',
+          action: {
+            key: WIDGET_ACTIONS.DO_NOT_DISTURB,
+            params: { device: externalId, enabled: !dnd },
           },
-          // `params` are declared HERE and sent back as-is: the handler never
-          // receives user input (a dashboard can hang on a public wall).
-          {
-            type: 'button',
-            label: { en: 'Identify the light', fr: 'Identifier la lampe' },
-            icon: 'eye',
-            style: 'secondary',
-            action: {
-              key: DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT,
-              params: { device: light.deviceExternalId(gladys) },
-            },
-          },
-        ],
-      };
+        });
+      }
+      // The hub nudges the widget on every change (ring, motion, settings,
+      // connection): the TTL is only a safety net, and keeps "5 min ago" fresh.
+      return { ttl_seconds: 60, components };
     },
 
-    // Resolve an optional toast (string or multi-language object, ≤ 200
-    // characters). After a successful action the core drops the cached
-    // content and every open dashboard refetches it: no nudge needed.
-    async action(gladys, { actionKey, params, config }) {
-      logger.info(`onWidgetAction <- ${DEMO_STATUS_WIDGET}.${actionKey}`);
-      if (actionKey === DEMO_STATUS_ACTIONS.IDENTIFY_LIGHT) {
-        return identifyDevice(gladys, params.device, config);
+    async action(context, { actionKey, params }) {
+      logger.info(`onWidgetAction <- ${DOORBELL_WIDGET}.${actionKey}`);
+      switch (actionKey) {
+        case WIDGET_ACTIONS.REFRESH:
+          await context.refresh();
+          return T.refreshed;
+        case WIDGET_ACTIONS.SNAPSHOT: {
+          const id = requireSkybellId(context.gladys, params?.device);
+          const updated = await context.requireHub().updateCameraImage(id);
+          return updated ? T.snapshotUpdated : T.noSnapshot;
+        }
+        case WIDGET_ACTIONS.DO_NOT_DISTURB: {
+          const id = requireSkybellId(context.gladys, params?.device);
+          const enabled = params?.enabled === true;
+          await context.requireHub().applySettings(id, doNotDisturbSettings(enabled));
+          return enabled ? T.dndEnabled : T.dndDisabled;
+        }
+        default:
+          // Throwing acks the action as failed: the message reaches the user.
+          throw new Error(`Unknown widget action: ${actionKey}`);
       }
-      // Throwing acks the action as failed: the message reaches the user.
-      throw new Error(`Unknown widget action: ${actionKey}`);
     },
   },
 };
 
 /**
- * Freshness nudge: ask the core to re-pull every widget NOW instead of
- * waiting for the content TTL. Call it when you KNOW a computed content
- * changed (here: the config, which drives the plug transport and the observed
- * location) — and after every (re)connection, since the nudges are
- * fire-and-forget: rate-limited core-side to 1 per 10 s per widget, dropped
- * silently while disconnected.
+ * Widget image: the raw base64 of a kept snapshot (the key changes with the
+ * bytes, the core caches an image one hour by key).
+ */
+export async function getWidgetImage(context, imageKey) {
+  const image = context.hub?.imageByKey(imageKey);
+  if (!image) {
+    throw new Error(`Unknown image: ${imageKey}`);
+  }
+  return image.buffer.toString('base64');
+}
+
+/**
+ * Freshness nudge: ask the core to re-pull every widget now. Rate-limited
+ * core-side (1 per 10 s per widget), dropped silently while disconnected.
  */
 export function refreshWidgets(gladys) {
   for (const key of Object.keys(WIDGETS)) {
