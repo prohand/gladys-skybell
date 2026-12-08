@@ -26,6 +26,11 @@ once users can update.
 
 In scope: the code of this repository and the Docker image it publishes.
 
+The integration handles the email and password of your SkyBell account: they are
+only sent to the SkyBell cloud, never logged nor written to disk. A leak of them
+through this integration is in scope.
+
 Out of scope: Gladys Assistant itself (report to
 [GladysAssistant/Gladys](https://github.com/GladysAssistant/Gladys/security)) and
-the third-party services and APIs this integration talks to.
+the third-party services and APIs this integration talks to (the SkyBell cloud
+itself: report to SkyBell).

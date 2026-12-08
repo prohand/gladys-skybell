@@ -3,177 +3,529 @@
   "type": "device",
   "name": "SkyBell",
   "description": {
-    "en": "Sonnettes SkyBell",
-    "fr": "Intégration SkyBell pour Gladys Assistant.",
-    "de": "SkyBell-Integration für Gladys Assistant.",
-    "es": "Integración de SkyBell para Gladys Assistant."
+    "en": "SkyBell video doorbells: rings, motion, snapshots, ring light and chime.",
+    "fr": "Sonnettes vidéo SkyBell : appuis, mouvements, images, anneau lumineux et carillon.",
+    "de": "SkyBell-Videotürklingeln: Klingeln, Bewegung, Bilder, Leuchtring und Gong.",
+    "es": "Timbres con vídeo SkyBell: llamadas, movimiento, imágenes, anillo de luz y timbre."
   },
   "version": "1.0.0",
   "docker_image": "ghcr.io/prohand/gladys-skybell:1.0.0",
   "gladys_version": ">=5.1.0",
   "cover_image": "https://raw.githubusercontent.com/prohand/gladys-skybell/main/cover.png",
   "categories": ["security"],
-  "transports": ["local", "cloud"],
+  "transports": ["cloud"],
   "config_schema": [
     {
       "key": "intro",
       "type": "section",
-      "label": { "en": "Getting started", "fr": "Pour commencer" },
+      "label": {
+        "en": "SkyBell account",
+        "fr": "Compte SkyBell",
+        "de": "SkyBell-Konto",
+        "es": "Cuenta SkyBell"
+      },
       "description": {
-        "en": "The demo weather station reads real data from the free Open-Meteo API: pick the coordinates to observe. No account, no API key.",
-        "fr": "La station météo de démonstration lit de vraies données via l'API gratuite Open-Meteo : choisissez les coordonnées à observer. Pas de compte, pas de clé d'API."
+        "en": "Enter the email and the password of the SkyBell account your doorbells are linked to (the one of the SkyBell app). SkyBell doorbells have no local API: the integration reads the SkyBell cloud. Only the SkyBell HD is supported.",
+        "fr": "Renseignez l'e-mail et le mot de passe du compte SkyBell auquel vos sonnettes sont liées (celui de l'application SkyBell). Les sonnettes SkyBell n'ont pas d'API locale : l'intégration lit le cloud SkyBell. Seule la SkyBell HD est prise en charge.",
+        "de": "Geben Sie die E-Mail-Adresse und das Passwort des SkyBell-Kontos ein, mit dem Ihre Türklingeln verbunden sind (das der SkyBell-App). SkyBell-Türklingeln haben keine lokale API: Die Integration liest die SkyBell-Cloud. Nur die SkyBell HD wird unterstützt.",
+        "es": "Introduzca el correo electrónico y la contraseña de la cuenta SkyBell a la que están vinculados sus timbres (la de la aplicación SkyBell). Los timbres SkyBell no tienen API local: la integración lee la nube de SkyBell. Solo se admite el SkyBell HD."
       },
       "links": [
         {
-          "url": "https://open-meteo.com/en/docs",
-          "label": { "en": "Open-Meteo documentation", "fr": "Documentation Open-Meteo" }
+          "url": "https://www.skybell.com",
+          "label": {
+            "en": "SkyBell website",
+            "fr": "Site de SkyBell",
+            "de": "SkyBell-Website",
+            "es": "Sitio web de SkyBell"
+          }
         }
       ]
     },
     {
-      "key": "latitude",
-      "type": "number",
-      "label": { "en": "Latitude", "fr": "Latitude" },
-      "description": {
-        "en": "Latitude used for the demo weather sensor.",
-        "fr": "Latitude utilisée par le capteur météo de démonstration."
+      "key": "email",
+      "type": "string",
+      "label": {
+        "en": "Email",
+        "fr": "E-mail",
+        "de": "E-Mail",
+        "es": "Correo electrónico"
       },
-      "placeholder": { "en": "e.g. 48.8566", "fr": "ex. 48.8566" },
-      "required": true,
-      "default": 48.8566,
-      "min": -90,
-      "max": 90
+      "description": {
+        "en": "Email of your SkyBell account.",
+        "fr": "E-mail de votre compte SkyBell.",
+        "de": "E-Mail-Adresse Ihres SkyBell-Kontos.",
+        "es": "Correo electrónico de su cuenta SkyBell."
+      },
+      "placeholder": {
+        "en": "e.g. me@example.com",
+        "fr": "ex. moi@exemple.fr",
+        "de": "z. B. ich@beispiel.de",
+        "es": "p. ej. yo@ejemplo.es"
+      },
+      "required": true
     },
     {
-      "key": "longitude",
-      "type": "number",
-      "label": { "en": "Longitude", "fr": "Longitude" },
-      "description": {
-        "en": "Longitude used for the demo weather sensor.",
-        "fr": "Longitude utilisée par le capteur météo de démonstration."
+      "key": "password",
+      "type": "secret",
+      "label": {
+        "en": "Password",
+        "fr": "Mot de passe",
+        "de": "Passwort",
+        "es": "Contraseña"
       },
-      "placeholder": { "en": "e.g. 2.3522", "fr": "ex. 2.3522" },
-      "required": true,
-      "default": 2.3522,
-      "min": -180,
-      "max": 180
+      "description": {
+        "en": "Password of your SkyBell account.",
+        "fr": "Mot de passe de votre compte SkyBell.",
+        "de": "Passwort Ihres SkyBell-Kontos.",
+        "es": "Contraseña de su cuenta SkyBell."
+      },
+      "required": true
     },
     {
-      "key": "unit",
-      "type": "select",
-      "label": { "en": "Temperature unit", "fr": "Unité de température" },
+      "key": "refresh_interval",
+      "type": "number",
+      "label": {
+        "en": "Refresh interval (s)",
+        "fr": "Intervalle de rafraîchissement (s)",
+        "de": "Aktualisierungsintervall (s)",
+        "es": "Intervalo de actualización (s)"
+      },
+      "description": {
+        "en": "How often the SkyBell cloud is read, in seconds: a ring or a motion shows up in Gladys at most this long after it happened.",
+        "fr": "Fréquence de lecture du cloud SkyBell, en secondes : un appui ou un mouvement arrive dans Gladys au plus tard après ce délai.",
+        "de": "Wie oft die SkyBell-Cloud gelesen wird, in Sekunden: Ein Klingeln oder eine Bewegung erscheint spätestens nach dieser Zeit in Gladys.",
+        "es": "Frecuencia de lectura de la nube de SkyBell, en segundos: una llamada o un movimiento llega a Gladys como máximo tras este tiempo."
+      },
       "required": false,
-      "default": "celsius",
-      "options": [
-        { "value": "celsius", "label": { "en": "Celsius", "fr": "Celsius" } },
-        { "value": "fahrenheit", "label": { "en": "Fahrenheit", "fr": "Fahrenheit" } }
-      ]
-    },
-    {
-      "key": "poll_frequency",
-      "type": "number",
-      "label": { "en": "Refresh interval (s)", "fr": "Intervalle de rafraîchissement (s)" },
-      "description": {
-        "en": "How often sensors are polled, in seconds (one minute minimum).",
-        "fr": "Fréquence d'interrogation des capteurs, en secondes (une minute minimum)."
-      },
-      "required": false,
-      "default": 300,
-      "min": 60,
-      "max": 3600
+      "default": 30,
+      "min": 15,
+      "max": 300
     }
   ],
   "actions": [
     {
-      "key": "test_weather",
-      "label": { "en": "Test the weather provider", "fr": "Tester le fournisseur météo" },
-      "timeout_seconds": 30
-    },
-    {
-      "key": "identify",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "fields": [
-        {
-          "key": "device",
-          "type": "select",
-          "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
-          "required": true
-        }
-      ]
+      "key": "test_connection",
+      "label": {
+        "en": "Test the connection",
+        "fr": "Tester la connexion",
+        "de": "Verbindung testen",
+        "es": "Probar la conexión"
+      },
+      "timeout_seconds": 60
     }
   ],
   "scene_triggers": [
     {
-      "key": "motion_detected",
-      "label": { "en": "Motion detected", "fr": "Mouvement détecté" },
+      "key": "doorbell_pressed",
+      "label": {
+        "en": "Doorbell pressed",
+        "fr": "Appui sur la sonnette",
+        "de": "Türklingel gedrückt",
+        "es": "Timbre pulsado"
+      },
       "description": {
-        "en": "A demo motion sensor saw a person or an animal move.",
-        "fr": "Un détecteur de démonstration a vu bouger une personne ou un animal."
+        "en": "Someone pressed the button of a SkyBell doorbell.",
+        "fr": "Quelqu'un a appuyé sur le bouton d'une sonnette SkyBell.",
+        "de": "Jemand hat die Taste einer SkyBell-Türklingel gedrückt.",
+        "es": "Alguien pulsó el botón de un timbre SkyBell."
       },
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Sensor", "fr": "Détecteur" }
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "device_name",
+          "type": "string",
+          "label": {
+            "en": "Doorbell name",
+            "fr": "Nom de la sonnette",
+            "de": "Name der Türklingel",
+            "es": "Nombre del timbre"
+          }
         },
         {
-          "key": "target",
+          "key": "created_at",
+          "type": "string",
+          "label": {
+            "en": "Time of the ring",
+            "fr": "Heure de l'appui",
+            "de": "Zeitpunkt des Klingelns",
+            "es": "Hora de la llamada"
+          }
+        }
+      ]
+    },
+    {
+      "key": "motion_detected",
+      "label": {
+        "en": "Motion at the door",
+        "fr": "Mouvement devant la porte",
+        "de": "Bewegung an der Tür",
+        "es": "Movimiento en la puerta"
+      },
+      "description": {
+        "en": "A SkyBell doorbell detected motion in front of it.",
+        "fr": "Une sonnette SkyBell a détecté un mouvement devant elle.",
+        "de": "Eine SkyBell-Türklingel hat eine Bewegung erkannt.",
+        "es": "Un timbre SkyBell detectó movimiento delante."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          }
+        }
+      ],
+      "variables": [
+        {
+          "key": "device_name",
+          "type": "string",
+          "label": {
+            "en": "Doorbell name",
+            "fr": "Nom de la sonnette",
+            "de": "Name der Türklingel",
+            "es": "Nombre del timbre"
+          }
+        },
+        {
+          "key": "created_at",
+          "type": "string",
+          "label": {
+            "en": "Time of the motion",
+            "fr": "Heure du mouvement",
+            "de": "Zeitpunkt der Bewegung",
+            "es": "Hora del movimiento"
+          }
+        }
+      ]
+    },
+    {
+      "key": "doorbell_connection_changed",
+      "label": {
+        "en": "Doorbell online or offline",
+        "fr": "Sonnette en ligne ou hors ligne",
+        "de": "Türklingel online oder offline",
+        "es": "Timbre en línea o sin conexión"
+      },
+      "description": {
+        "en": "A SkyBell doorbell went offline, or came back online.",
+        "fr": "Une sonnette SkyBell est passée hors ligne, ou est revenue en ligne.",
+        "de": "Eine SkyBell-Türklingel ist offline gegangen oder wieder online.",
+        "es": "Un timbre SkyBell se desconectó o volvió a estar en línea."
+      },
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          }
+        },
+        {
+          "key": "status",
           "type": "multi_select",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" },
+          "label": {
+            "en": "New status",
+            "fr": "Nouvel état",
+            "de": "Neuer Status",
+            "es": "Nuevo estado"
+          },
           "options": [
-            { "value": "person", "label": { "en": "Person", "fr": "Personne" } },
-            { "value": "animal", "label": { "en": "Animal", "fr": "Animal" } }
+            {
+              "value": "online",
+              "label": {
+                "en": "Online",
+                "fr": "En ligne",
+                "de": "Online",
+                "es": "En línea"
+              }
+            },
+            {
+              "value": "offline",
+              "label": {
+                "en": "Offline",
+                "fr": "Hors ligne",
+                "de": "Offline",
+                "es": "Sin conexión"
+              }
+            }
           ]
         }
       ],
       "variables": [
         {
-          "key": "target",
+          "key": "device_name",
           "type": "string",
-          "label": { "en": "What moved", "fr": "Ce qui a bougé" }
+          "label": {
+            "en": "Doorbell name",
+            "fr": "Nom de la sonnette",
+            "de": "Name der Türklingel",
+            "es": "Nombre del timbre"
+          }
+        },
+        {
+          "key": "status",
+          "type": "string",
+          "label": {
+            "en": "New status",
+            "fr": "Nouvel état",
+            "de": "Neuer Status",
+            "es": "Nuevo estado"
+          }
         }
       ]
     }
   ],
   "scene_actions": [
     {
-      "key": "identify_device",
-      "label": { "en": "Identify a device", "fr": "Identifier un appareil" },
-      "description": {
-        "en": "Make a device signal itself (the demo light blinks).",
-        "fr": "Fait se signaler un appareil (la lampe de démonstration clignote)."
+      "key": "refresh_doorbells",
+      "label": {
+        "en": "Refresh the SkyBell doorbells",
+        "fr": "Actualiser les sonnettes SkyBell",
+        "de": "SkyBell-Türklingeln aktualisieren",
+        "es": "Actualizar los timbres SkyBell"
       },
-      "timeout_seconds": 15,
+      "description": {
+        "en": "Read the SkyBell cloud now, without waiting for the next refresh.",
+        "fr": "Lit le cloud SkyBell tout de suite, sans attendre le prochain rafraîchissement.",
+        "de": "Liest die SkyBell-Cloud sofort, ohne auf die nächste Aktualisierung zu warten.",
+        "es": "Lee la nube de SkyBell ahora, sin esperar a la próxima actualización."
+      },
+      "timeout_seconds": 60,
+      "outputs": [
+        {
+          "key": "doorbell_count",
+          "type": "number",
+          "label": {
+            "en": "Doorbells",
+            "fr": "Sonnettes",
+            "de": "Türklingeln",
+            "es": "Timbres"
+          }
+        },
+        {
+          "key": "online_count",
+          "type": "number",
+          "label": {
+            "en": "Doorbells online",
+            "fr": "Sonnettes en ligne",
+            "de": "Türklingeln online",
+            "es": "Timbres en línea"
+          }
+        }
+      ]
+    },
+    {
+      "key": "update_camera_image",
+      "label": {
+        "en": "Update the doorbell snapshot",
+        "fr": "Mettre à jour l'image de la sonnette",
+        "de": "Bild der Türklingel aktualisieren",
+        "es": "Actualizar la imagen del timbre"
+      },
+      "description": {
+        "en": "Fetch the newest SkyBell snapshot and publish it on the doorbell camera.",
+        "fr": "Récupère la dernière image SkyBell et la publie sur la caméra de la sonnette.",
+        "de": "Holt das neueste SkyBell-Bild und veröffentlicht es auf der Kamera der Türklingel.",
+        "es": "Obtiene la última imagen de SkyBell y la publica en la cámara del timbre."
+      },
+      "timeout_seconds": 60,
       "fields": [
         {
           "key": "device",
           "type": "select",
           "source": "devices",
-          "label": { "en": "Device", "fr": "Appareil" },
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          },
           "required": true
         }
       ],
       "outputs": [
         {
-          "key": "signalled",
+          "key": "updated",
           "type": "boolean",
-          "label": { "en": "Device signalled", "fr": "Appareil signalé" }
+          "label": {
+            "en": "Snapshot updated",
+            "fr": "Image mise à jour",
+            "de": "Bild aktualisiert",
+            "es": "Imagen actualizada"
+          }
+        },
+        {
+          "key": "source",
+          "type": "string",
+          "label": {
+            "en": "Snapshot source",
+            "fr": "Origine de l'image",
+            "de": "Bildquelle",
+            "es": "Origen de la imagen"
+          }
+        },
+        {
+          "key": "created_at",
+          "type": "string",
+          "label": {
+            "en": "Snapshot time",
+            "fr": "Heure de l'image",
+            "de": "Zeitpunkt des Bildes",
+            "es": "Hora de la imagen"
+          }
+        }
+      ]
+    },
+    {
+      "key": "set_chime_level",
+      "label": {
+        "en": "Set the outdoor chime",
+        "fr": "Régler le carillon extérieur",
+        "de": "Außengong einstellen",
+        "es": "Ajustar el timbre exterior"
+      },
+      "description": {
+        "en": "Set the volume of the doorbell's outdoor chime.",
+        "fr": "Règle le volume du carillon extérieur de la sonnette.",
+        "de": "Stellt die Lautstärke des Außengongs der Türklingel ein.",
+        "es": "Ajusta el volumen del timbre exterior."
+      },
+      "timeout_seconds": 30,
+      "fields": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          },
+          "required": true
+        },
+        {
+          "key": "level",
+          "type": "select",
+          "required": true,
+          "label": {
+            "en": "Volume",
+            "fr": "Volume",
+            "de": "Lautstärke",
+            "es": "Volumen"
+          },
+          "options": [
+            {
+              "value": "off",
+              "label": {
+                "en": "Off",
+                "fr": "Coupé",
+                "de": "Aus",
+                "es": "Apagado"
+              }
+            },
+            {
+              "value": "low",
+              "label": {
+                "en": "Low",
+                "fr": "Faible",
+                "de": "Leise",
+                "es": "Bajo"
+              }
+            },
+            {
+              "value": "medium",
+              "label": {
+                "en": "Medium",
+                "fr": "Moyen",
+                "de": "Mittel",
+                "es": "Medio"
+              }
+            },
+            {
+              "value": "high",
+              "label": {
+                "en": "High",
+                "fr": "Fort",
+                "de": "Laut",
+                "es": "Alto"
+              }
+            }
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "key": "level",
+          "type": "string",
+          "label": {
+            "en": "Volume",
+            "fr": "Volume",
+            "de": "Lautstärke",
+            "es": "Volumen"
+          }
         }
       ]
     }
   ],
   "widgets": [
     {
-      "key": "demo_status",
-      "label": { "en": "Demo status", "fr": "État de la démo" },
-      "description": {
-        "en": "Live temperature and plug power, plug connection and observed location.",
-        "fr": "Température et puissance en direct, connexion de la prise, position observée."
+      "key": "doorbell",
+      "label": {
+        "en": "SkyBell doorbell",
+        "fr": "Sonnette SkyBell",
+        "de": "SkyBell-Türklingel",
+        "es": "Timbre SkyBell"
       },
-      "icon": "activity",
-      "action_timeout_seconds": 15
+      "description": {
+        "en": "Last snapshot, connection, last ring and motion, chime and do not disturb.",
+        "fr": "Dernière image, connexion, dernier appui et mouvement, carillon et ne pas déranger.",
+        "de": "Letztes Bild, Verbindung, letztes Klingeln und Bewegung, Gong und Nicht stören.",
+        "es": "Última imagen, conexión, última llamada y movimiento, timbre y no molestar."
+      },
+      "icon": "bell",
+      "settings": [
+        {
+          "key": "device",
+          "type": "select",
+          "source": "devices",
+          "label": {
+            "en": "Doorbell",
+            "fr": "Sonnette",
+            "de": "Türklingel",
+            "es": "Timbre"
+          },
+          "description": {
+            "en": "Empty: the first doorbell of the account.",
+            "fr": "Vide : la première sonnette du compte.",
+            "de": "Leer: die erste Türklingel des Kontos.",
+            "es": "Vacío: el primer timbre de la cuenta."
+          }
+        }
+      ],
+      "action_timeout_seconds": 30
     }
   ]
 }
